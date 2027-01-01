@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Projet ECG</title>
+<style>
+  :root { --bleu: #2563eb; --rouge: #dc2626; --gris: #6b7280; --bord: #e5e7eb; --fond: #f9fafb; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", sans-serif; background: var(--fond); color: #111827; }
+  button, select, input { font: inherit; }
+
+  header { background: #fff; border-bottom: 1px solid var(--bord); padding: 12px 24px; display: flex; align-items: center; gap: 24px; position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 18px; margin: 0; }
+  #onglets { display: flex; gap: 4px; flex: 1; }
+  #onglets button { border: 0; background: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; color: var(--gris); }
+  #onglets button.actif { background: #eff6ff; color: var(--bleu); font-weight: 600; }
+  #onglets button:disabled { color: #d1d5db; cursor: not-allowed; }
+  #etat { font-size: 13px; color: var(--gris); }
+
+  main { max-width: 1000px; margin: 0 auto; padding: 24px; }
+  h2 { margin: 0 0 16px; font-size: 22px; }
+  .carte { background: #fff; border: 1px solid var(--bord); border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; }
+  .carte h3 { margin: 0 0 8px; font-size: 16px; }
+  .tag { display: inline-block; background: var(--bleu); color: #fff; font-size: 12px; padding: 2px 7px; border-radius: 4px; margin-right: 6px; }
+  p { line-height: 1.6; margin: 0 0 10px; color: #374151; }
+  .formule { font-family: Consolas, monospace; background: #f3f4f6; padding: 1px 6px; border-radius: 4px; }
+  .cache { display: none !important; }
+
+  canvas { width: 100%; height: 230px; display: block; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--bleu); font-size: 14px; }
+  pre { background: #f3f4f6; padding: 12px; border-radius: 6px; font-size: 13px; overflow-x: auto; margin: 8px 0 0; }
+
+  .grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .valeur { border: 1px solid var(--bord); border-radius: 8px; padding: 10px 12px; }
+  .valeur span { display: block; font-size: 12px; color: var(--gris); }
+  .valeur b { font-size: 18px; }
+  .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+  label { display: block; font-size: 14px; margin-bottom: 12px; }
+  label input, label select { display: block; width: 100%; margin-top: 4px; padding: 6px; border: 1px solid var(--bord); border-radius: 6px; }
+  label input[type=range] { padding: 0; }
+  .choix { display: flex; gap: 6px; margin-bottom: 14px; }
+  .choix button { border: 1px solid var(--bord); background: #fff; padding: 6px 14px; border-radius: 6px; cursor: pointer; }
+  .choix button.actif { border-color: var(--bleu); color: var(--bleu); font-weight: 600; }
+  .bouton { background: var(--bleu); color: #fff; border: 0; padding: 10px 18px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+  .bouton:disabled { background: #9ca3af; }
+  .bouton.blanc { background: #fff; color: #111827; border: 1px solid var(--bord); }
+  .message { margin-left: 10px; font-size: 14px; color: var(--gris); }
+
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  td, th { border: 1px solid var(--bord); padding: 5px 8px; text-align: center; }
+  th { background: #f3f4f6; font-weight: 600; }
+  .rouge { color: var(--rouge); font-weight: 600; }
+  .bleu { color: var(--bleu); font-weight: 600; }
+  .verdict { border-left: 4px solid var(--bleu); background: #eff6ff; padding: 12px 16px; border-radius: 6px; font-size: 20px; font-weight: 700; margin: 10px 0; }
+  .verdict.alerte { border-color: var(--rouge); background: #fef2f2; color: var(--rouge); }
+  .verdict small { display: block; font-size: 13px; font-weight: 400; color: var(--gris); }
+  pre.rapport { background: #111827; color: #f9fafb; max-height: 420px; }
+
+  .navigation { display: flex; justify-content: space-between; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Analyse ECG</h1>
+  <nav id="onglets"></nav>
+  <span id="etat"></span>
+</header>
+
+<main>
+  <div id="horsligne" class="carte cache" style="border-color:var(--rouge)">
+    <b class="rouge">Le programme C n'est pas lancé.</b>
+    <p>Dans le terminal, dans le dossier du projet, tapez <span class="formule">.\ecg.exe</span>.</p>
+  </div>
+
+  <section data-page="0">
+    <h2>Analyse automatique d'un électrocardiogramme</h2>
+    <div class="carte">
+      <p>Un ECG numérique est une <b>liste de nombres</b> mesurés plusieurs centaines de fois par seconde.
+        Le programme C nettoie ce signal, trouve les battements du cœur, calcule la fréquence cardiaque,
+        détecte les anomalies, écrit un rapport, puis utilise un algorithme d'apprentissage (k-NN).</p>
+      <table>
+        <tr><th>Partie</th><th>Fonctionnalités</th><th>Fichier C</th></tr>
+        <tr><td>1 · Le signal</td><td>F1 chargement / génération · F2 lissage · F3 seuil</td><td>signal.c</td></tr>
+        <tr><td>2 · Le rythme</td><td>F4 détection des pics · F5 intervalles RR et fréquence cardiaque</td><td>rythme.c</td></tr>
+        <tr><td>3 · Le diagnostic</td><td>F6 anomalies · F7 rapport · F8 k-NN</td><td>anomalies.c, knn.c</td></tr>
+      </table>
+    </div>
+    <div class="carte">
+      <h3>Fonctionnement de l'application</h3>
+      <p>On choisit les valeurs dans cette page → le programme C <span class="formule">ecg.exe</span> fait tous les calculs → les résultats s'affichent ici.</p>
+    </div>
+  </section>
+
+  <section data-page="1">
+    <h2>Partie 1 · Le signal</h2>
+    <div class="carte">
+      <h3><span class="tag">F1</span>Chargement ou génération du signal</h3>
+      <div class="choix">
+        <button class="actif" data-mode="generer">Générer un signal</button>
+        <button data-mode="fichier">Lire un fichier</button>
+      </div>
+      <div id="mode-generer" class="deux">
+        <div>
+          <label>Fréquence d'échantillonnage fs (Hz)
+            <select id="fs"><option>100</option><option selected>250</option><option>500</option></select></label>
+          <label>Durée : <b id="v-duree">10</b> s <input type="range" id="duree" min="5" max="30" value="10"></label>
+        </div>
+        <div>
+          <label>Fréquence cardiaque : <b id="v-fc">75</b> bpm <input type="range" id="fc" min="30" max="180" value="75"></label>
+          <label>Bruit : <b id="v-bruit">0.08</b> <input type="range" id="bruit" min="0" max="0.3" step="0.01" value="0.08"></label>
+        </div>
+        <label>Anomalie à injecter
+          <select id="anomalie">
+            <option value="0">NORMAL</option><option value="1">PREMATURE (battement trop tôt)</option>
+            <option value="2">PAUSE (battement trop tard)</option><option value="3">BRADYCARDIE (FC &lt; 60)</option>
+            <option value="4">TACHYCARDIE (FC &gt; 100)</option>
+          </select></label>
+      </div>
+      <div id="mode-fichier" class="deux cache">
+        <label>Nom du fichier (dans le dossier donnees)<input id="nom" value="ecg_exemple.txt"></label>
+        <label>Fréquence d'échantillonnage fs (Hz)<input id="fs-fichier" type="number" value="250"></label>
+      </div>
+      <button class="bouton" id="analyser">Analyser</button><span class="message" id="msg-analyser"></span>
+    </div>
+
+    <div id="resultats-p1" class="cache">
+      <div class="carte">
+        <h3><span class="tag">F1</span>Le signal brut</h3>
+        <p><b id="p1-n"></b> mesures à <b id="p1-fs"></b> Hz, soit <b id="p1-duree"></b> s. La mesure <span class="formule">i</span> a lieu au temps <span class="formule">t = i / fs</span>.
+          Chaque grand pic est un battement (pic R) ; les petites variations sont du bruit.</p>
+        <canvas id="c1"></canvas>
+        <details><summary>Code C : charger_signal()</summary>
+<pre>while (fscanf(f, "%lf", &amp;v) == 1) {
+    if (s-&gt;n == capacite) {
+        capacite = capacite * 2;
+        s-&gt;valeurs = realloc(s-&gt;valeurs, capacite * sizeof(double));
+    }
+    s-&gt;valeurs[s-&gt;n] = v;
+    s-&gt;n++;
+}</pre></details>
+      </div>
+
+      <div class="carte">
+        <h3><span class="tag">F2</span>Lissage</h3>
+        <p>Chaque valeur est remplacée par la moyenne de 5 mesures (elle-même et 2 voisines de chaque côté) :
+          <span class="formule">lisse[i] = (brut[i-2] + … + brut[i+2]) / 5</span>. Le bruit diminue, les battements restent.
+          <b>Cliquez sur la courbe</b> pour voir un calcul.</p>
+        <canvas id="c2" style="cursor:crosshair"></canvas>
+        <p id="calcul" style="margin-top:10px"></p>
+        <details><summary>Code C : lisser()</summary>
+<pre>for (int i = 0; i &lt; entree-&gt;n; i++) {
+    double somme = 0;
+    int compte = 0;
+    for (int j = i - 2; j &lt;= i + 2; j++) {
+        if (j &gt;= 0 &amp;&amp; j &lt; entree-&gt;n) {
+            somme += entree-&gt;valeurs[j];
+            compte++;
+        }
+    }
+    sortie-&gt;valeurs[i] = somme / compte;
+}</pre></details>
+      </div>
+
+      <div class="carte">
+        <h3><span class="tag">F3</span>Seuil</h3>
+        <p><span class="formule" id="p1-seuil"></span>. Seuls les pics R dépassent cette ligne : c'est elle qui permet de trouver les battements.</p>
+        <canvas id="c3"></canvas>
+        <details><summary>Code C : calculer_seuil()</summary>
+<pre>double max = s-&gt;valeurs[0];
+for (int i = 1; i &lt; s-&gt;n; i++)
+    if (s-&gt;valeurs[i] &gt; max) max = s-&gt;valeurs[i];
+return 0.6 * max;</pre></details>
+      </div>
+    </div>
+  </section>
+
+  <section data-page="2">
+    <h2>Partie 2 · Le rythme</h2>
+    <div class="carte">
+      <h3><span class="tag">F4</span>Détection des pics</h3>
+      <p>Un point est un battement s'il <b>dépasse le seuil</b>, s'il est <b>plus haut que ses voisins</b> et s'il est à
+        <b>au moins 200 ms</b> du battement précédent (<span id="p2-dmin"></span> mesures). Résultat : <b id="p2-nb"></b> battements.
+        Le temps entre deux battements est écrit au-dessus (en rouge s'il est anormal).</p>
+      <canvas id="c4" style="height:260px"></canvas>
+      <details><summary>Code C : detecter_pics()</summary>
+<pre>for (int i = 1; i &lt; s-&gt;n - 1 &amp;&amp; nb &lt; MAX_PICS; i++) {
+    if (v[i] &gt; seuil &amp;&amp; v[i] &gt;= v[i - 1] &amp;&amp; v[i] &gt; v[i + 1]) {
+        if (nb == 0 || i - pics[nb - 1] &gt;= distance_min) {
+            pics[nb] = i;
+            nb++;
+        } else if (v[i] &gt; v[pics[nb - 1]]) {
+            pics[nb - 1] = i;
+        }
+    }
+}</pre></details>
+    </div>
+
+    <div class="carte">
+      <h3><span class="tag">F5</span>Intervalles RR et fréquence cardiaque</h3>
+      <p><span class="formule">RR = écart en mesures / fs</span> (en secondes) et <span class="formule">FC = 60 / RR</span> (en battements par minute).</p>
+      <p id="p2-exemple"></p>
+      <div class="grille">
+        <div class="valeur"><span>Intervalles RR</span><b id="p2-nbrr"></b></div>
+        <div class="valeur"><span>RR moyen</span><b id="p2-rrmoy"></b></div>
+        <div class="valeur"><span>FC moyenne</span><b id="p2-fcmoy"></b></div>
+      </div>
+      <div class="deux">
+        <canvas id="c5" style="height:260px"></canvas>
+        <div style="max-height:270px;overflow:auto"><table id="p2-table"></table></div>
+      </div>
+      <details><summary>Code C : calculer_rr()</summary>
+<pre>for (int k = 0; k &lt; a-&gt;nb_pics - 1; k++) {
+    a-&gt;rr[k] = (a-&gt;pics[k + 1] - a-&gt;pics[k]) / fs;
+    a-&gt;fc[k] = 60.0 / a-&gt;rr[k];
+    somme_rr += a-&gt;rr[k];
+    somme_fc += a-&gt;fc[k];
+    a-&gt;nb_rr++;
+}</pre></details>
+    </div>
+  </section>
+
+  <section data-page="3">
+    <h2>Partie 3 · Le diagnostic</h2>
+    <div class="carte">
+      <h3><span class="tag">F6</span>Détection des anomalies</h3>
+      <table id="p3-regles"></table>
+      <div id="p3-verdict"></div>
+      <details><summary>Code C : detecter_anomalies()</summary>
+<pre>if (a-&gt;rr[k] &lt; 0.8 * a-&gt;rr_moyen)       a-&gt;type_rr[k] = PREMATURE;
+else if (a-&gt;rr[k] &gt; 1.2 * a-&gt;rr_moyen)  a-&gt;type_rr[k] = PAUSE;
+
+a-&gt;bradycardie = (a-&gt;fc_moyenne &lt; 60);
+a-&gt;tachycardie = (a-&gt;fc_moyenne &gt; 100);</pre></details>
+    </div>
+
+    <div class="carte">
+      <h3><span class="tag">F7</span>Rapport</h3>
+      <p>Le même rapport est affiché dans le terminal et enregistré dans <span class="formule">resultats/rapport.txt</span>.</p>
+      <pre class="rapport" id="p3-rapport"></pre>
+      <details><summary>Code C : produire_rapport()</summary>
+<pre>ecrire_rapport(stdout, s, seuil, a, prediction);
+
+FILE *f = fopen(nom_fichier, "w");
+ecrire_rapport(f, s, seuil, a, prediction);
+fclose(f);</pre></details>
+    </div>
+
+    <div class="carte">
+      <h3><span class="tag">F8</span>Classification par k plus proches voisins (k-NN)</h3>
+      <p>1. Le programme génère beaucoup de signaux de chaque classe.
+        2. Chaque signal est résumé par 5 caractéristiques.
+        3. Elles sont normalisées entre 0 et 1 : <span class="formule">z = (x − min) / (max − min)</span>.
+        4. 80 % des signaux servent à apprendre, 20 % à tester.
+        5. Pour prédire, on cherche les k exemples les plus proches (distance euclidienne) et on fait un vote.</p>
+      <div class="deux">
+        <label>Signaux par classe
+          <select id="par-classe"><option>50</option><option selected>100</option><option>200</option></select></label>
+        <label>Nombre de voisins k
+          <select id="k"><option>3</option><option selected>5</option></select></label>
+      </div>
+      <button class="bouton" id="entrainer">Entraîner le modèle</button><span class="message" id="msg-entrainer"></span>
+      <div id="p3-evaluation" style="margin-top:16px"></div>
+      <div id="p3-prediction" style="margin-top:16px"></div>
+      <details><summary>Code C : predire()</summary>
+<pre>normaliser(m, x, z);
+for (int i = 0; i &lt; m-&gt;n; i++) {
+    double d = distance(z, m-&gt;exemples[i].x);
+    ...
+}
+for (int j = 0; j &lt; nb; j++)
+    votes[classe_proches[j]]++;</pre></details>
+    </div>
+  </section>
+
+  <div class="navigation">
+    <button class="bouton blanc" id="precedent">← Précédent</button>
+    <button class="bouton" id="suivant">Suivant →</button>
+  </div>
+</main>
+
+<script>
+const CLASSES = ["NORMAL", "PREMATURE", "PAUSE", "BRADYCARDIE", "TACHYCARDIE"];
+const COULEURS_CLASSES = ["#2563eb", "#dc2626", "#f59e0b", "#10b981", "#8b5cf6"];
+const PAGES = ["Accueil", "Partie 1 · Signal", "Partie 2 · Rythme", "Partie 3 · Diagnostic"];
+const BLEU = "#2563eb", ROUGE = "#dc2626", GRIS = "#9ca3af";
+const $ = id => document.getElementById(id);
+
+let D = null, E = null, page = 0, mode = "generer", choisi = 0;
+
+async function api(url) {
+  let reponse;
+  try { reponse = await fetch(url); }
+  catch (e) { etat(false); throw new Error("le programme C ne répond pas"); }
+  etat(true);
+  const json = await reponse.json();
+  if (json.erreur) throw new Error(json.erreur);
+  return json;
+}
+
+function etat(ok) {
+  $("etat").textContent = ok ? "● connecté au programme C" : "● programme C non lancé";
+  $("etat").style.color = ok ? BLEU : ROUGE;
+  $("horsligne").classList.toggle("cache", ok);
+}
+
+function afficherPage(i) {
+  if (i > 1 && !D) return;
+  page = i;
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("cache", Number(s.dataset.page) !== i));
+  $("onglets").innerHTML = PAGES.map((nom, j) =>
+    `<button class="${j === i ? "actif" : ""}" ${j > 1 && !D ? "disabled" : ""} onclick="afficherPage(${j})">${nom}</button>`).join("");
+  $("precedent").style.visibility = i === 0 ? "hidden" : "visible";
+  $("suivant").style.visibility = i === 3 ? "hidden" : "visible";
+  $("suivant").disabled = i >= 1 && !D;
+  window.scrollTo(0, 0);
+  dessiner();
+}
+$("precedent").onclick = () => afficherPage(page - 1);
+$("suivant").onclick = () => afficherPage(page + 1);
+
+["duree", "fc", "bruit"].forEach(id => $(id).oninput = () => $("v-" + id).textContent = $(id).value);
+$("anomalie").onchange = () => {
+  const a = Number($("anomalie").value);
+  if (a === 3) $("fc").value = 45;
+  else if (a === 4) $("fc").value = 130;
+  else $("fc").value = 75;
+  $("v-fc").textContent = $("fc").value;
+};
+document.querySelectorAll(".choix button").forEach(b => b.onclick = () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll(".choix button").forEach(x => x.classList.toggle("actif", x === b));
+  $("mode-generer").classList.toggle("cache", mode !== "generer");
+  $("mode-fichier").classList.toggle("cache", mode !== "fichier");
+});
+
+$("analyser").onclick = async () => {
+  $("analyser").disabled = true;
+  $("msg-analyser").textContent = "calcul en cours…";
+  try {
+    const url = mode === "generer"
+      ? `/api/generer?fs=${$("fs").value}&duree=${$("duree").value}&fc=${$("fc").value}&bruit=${$("bruit").value}&anomalie=${$("anomalie").value}`
+      : `/api/fichier?nom=${encodeURIComponent($("nom").value)}&fs=${$("fs-fichier").value}`;
+    nouvelleAnalyse(await api(url));
+    $("msg-analyser").textContent = "✔ analyse terminée, faites défiler ou cliquez sur Suivant";
+  } catch (e) {
+    $("msg-analyser").innerHTML = `<span class="rouge">✘ ${e.message}</span>`;
+  }
+  $("analyser").disabled = false;
+};
+
+$("entrainer").onclick = async () => {
+  $("entrainer").disabled = true;
+  $("msg-entrainer").textContent = "apprentissage en cours…";
+  try {
+    E = await api(`/api/entrainer?par_classe=${$("par-classe").value}&k=${$("k").value}`);
+    nouvelleAnalyse(await api("/api/reanalyser"));
+    $("msg-entrainer").textContent = "✔ modèle entraîné et sauvegardé";
+  } catch (e) {
+    $("msg-entrainer").innerHTML = `<span class="rouge">✘ ${e.message}</span>`;
+  }
+  $("entrainer").disabled = false;
+};
+
+function nouvelleAnalyse(donnees) {
+  D = donnees;
+  choisi = D.pics.length ? D.pics[0] : 0;
+  remplir();
+  afficherPage(page);
+}
+
+const valeur = (titre, v) => `<div class="valeur"><span>${titre}</span><b>${v}</b></div>`;
+
+function remplir() {
+  const n = D.brut.length, fs = D.fs;
+  $("resultats-p1").classList.remove("cache");
+  $("p1-n").textContent = n;
+  $("p1-fs").textContent = fs;
+  $("p1-duree").textContent = (n / fs).toFixed(1);
+  $("p1-seuil").textContent = `seuil = 0,6 × ${(D.seuil / 0.6).toFixed(3)} = ${D.seuil.toFixed(3)}`;
+
+  $("p2-dmin").textContent = `0,2 × ${fs} = ${Math.round(0.2 * fs)}`;
+  $("p2-nb").textContent = D.pics.length;
+  $("p2-nbrr").textContent = D.rr.length;
+  $("p2-rrmoy").textContent = D.rr_moyen.toFixed(3) + " s";
+  $("p2-fcmoy").textContent = D.fc_moyenne.toFixed(1) + " bpm";
+  $("p2-exemple").innerHTML = D.rr.length ? `Exemple : les battements 1 et 2 sont aux mesures ${D.pics[0]} et ${D.pics[1]}, donc
+    <span class="formule">RR = ${D.pics[1] - D.pics[0]} / ${fs} = ${D.rr[0].toFixed(3)} s</span> et
+    <span class="formule">FC = 60 / ${D.rr[0].toFixed(3)} = ${D.fc[0].toFixed(1)} bpm</span>.` : "";
+  $("p2-table").innerHTML = "<tr><th>n°</th><th>RR (s)</th><th>FC (bpm)</th><th>type</th></tr>" +
+    D.rr.map((rr, k) => `<tr><td>${k + 1}</td><td>${rr.toFixed(3)}</td><td>${D.fc[k].toFixed(1)}</td>
+      <td class="${D.type_rr[k] ? "rouge" : ""}">${CLASSES[D.type_rr[k]]}</td></tr>`).join("");
+
+  const oui = v => v ? `<span class="rouge">OUI</span>` : "non";
+  $("p3-regles").innerHTML = `<tr><th>Anomalie</th><th>Règle</th><th>Résultat</th></tr>
+    <tr><td>Battement prématuré</td><td>RR &lt; 80 % du RR moyen (${(0.8 * D.rr_moyen).toFixed(3)} s)</td><td>${D.nb_prematures ? `<span class="rouge">${D.nb_prematures}</span>` : 0}</td></tr>
+    <tr><td>Pause</td><td>RR &gt; 120 % du RR moyen (${(1.2 * D.rr_moyen).toFixed(3)} s)</td><td>${D.nb_pauses ? `<span class="rouge">${D.nb_pauses}</span>` : 0}</td></tr>
+    <tr><td>Bradycardie</td><td>FC moyenne &lt; 60 bpm (ici ${D.fc_moyenne.toFixed(1)})</td><td>${oui(D.bradycardie)}</td></tr>
+    <tr><td>Tachycardie</td><td>FC moyenne &gt; 100 bpm (ici ${D.fc_moyenne.toFixed(1)})</td><td>${oui(D.tachycardie)}</td></tr>`;
+  $("p3-verdict").innerHTML = `<div class="verdict ${D.classe === "NORMAL" ? "" : "alerte"}"><small>Conclusion du programme</small>${D.classe}</div>
+    <p>Anomalie injectée : <b>${D.anomalie}</b>${D.anomalie === "inconnue" ? " (signal lu dans un fichier)" : (D.anomalie === D.classe ? " → bien détectée ✔" : " → différente ✘")}</p>`;
+
+  fetch("/api/rapport").then(r => r.text()).then(t => $("p3-rapport").textContent = t);
+  remplirKnn();
+}
+
+function remplirKnn() {
+  if (E) {
+    const total = E.confusion.flat().reduce((a, b) => a + b, 0);
+    $("p3-evaluation").innerHTML = `
+      <div class="grille">${valeur("Précision sur le test", (100 * E.precision).toFixed(1) + " %")}
+        ${valeur("Signaux de test", total)}${valeur("Exemples appris", E.n_apprentissage)}${valeur("k", E.k)}</div>
+      <div class="deux">
+        <div><b>Matrice de confusion</b> <small>(ligne = vraie classe, colonne = prédite)</small>
+          <table style="margin-top:6px"><tr><th></th>${CLASSES.map(c => `<th>${c.slice(0, 5)}</th>`).join("")}</tr>
+          ${E.confusion.map((l, i) => `<tr><th>${CLASSES[i]}</th>${l.map((v, j) => `<td class="${i === j ? "bleu" : (v ? "rouge" : "")}">${v}</td>`).join("")}</tr>`).join("")}</table></div>
+        <div><b>Exemples appris</b> <small>(x : FC moyenne, y : écart-type RR, normalisés)</small>
+          <canvas id="c6" style="height:220px;margin-top:6px"></canvas>
+          <small>${CLASSES.map((c, i) => `<span style="color:${COULEURS_CLASSES[i]}">● ${c}</span>`).join(" ")} ◆ signal actuel</small></div>
+      </div>`;
+  }
+  if (!D) return;
+  if (D.prediction) {
+    $("p3-prediction").innerHTML = `<div class="verdict ${D.prediction === "NORMAL" ? "" : "alerte"}"><small>Prédiction du k-NN pour le signal actuel</small>${D.prediction}</div>
+      <p>Règles : <b>${D.classe}</b> · k-NN : <b>${D.prediction}</b> ${D.classe === D.prediction ? "→ les deux méthodes sont d'accord ✔" : "→ résultats différents"}</p>`;
+  } else {
+    $("p3-prediction").innerHTML = `<p>Entraînez le modèle pour obtenir la prédiction du signal actuel.</p>`;
+  }
+}
+
+function preparer(cv) {
+  const r = window.devicePixelRatio || 1;
+  cv.width = cv.clientWidth * r;
+  cv.height = cv.clientHeight * r;
+  const ctx = cv.getContext("2d");
+  ctx.scale(r, r);
+  ctx.font = "11px Segoe UI";
+  return ctx;
+}
+
+function courbe(id, series, options = {}) {
+  const cv = $(id);
+  if (!cv.clientWidth) return;
+  const ctx = preparer(cv), W = cv.clientWidth, H = cv.clientHeight;
+  const n = D.brut.length, haut = options.pics ? 24 : 8, bas = 20, gauche = 40;
+  const min = Math.min(...D.brut), max = Math.max(...D.brut);
+  const X = i => gauche + i / (n - 1) * (W - gauche - 8);
+  const Y = v => haut + (max - v) / (max - min) * (H - haut - bas);
+
+  ctx.fillStyle = GRIS;
+  for (let t = 0; t <= n / D.fs; t++) ctx.fillText(t + " s", X(t * D.fs) - 6, H - 4);
+  ctx.fillText(max.toFixed(1), 4, Y(max) + 8);
+  ctx.fillText(min.toFixed(1), 4, Y(min));
+
+  if (options.seuil) {
+    ctx.strokeStyle = ROUGE;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(gauche, Y(D.seuil)); ctx.lineTo(W - 8, Y(D.seuil)); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  for (const s of series) {
+    ctx.strokeStyle = s.couleur; ctx.lineWidth = s.epaisseur || 1;
+    ctx.beginPath();
+    s.v.forEach((v, i) => i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)));
+    ctx.stroke();
+  }
+  if (options.marque !== undefined) {
+    ctx.fillStyle = "#2563eb33";
+    ctx.fillRect(X(options.marque - 2) - 2, haut, X(options.marque + 2) - X(options.marque - 2) + 4, H - haut - bas);
+  }
+  if (options.pics) {
+    D.pics.forEach((p, k) => {
+      ctx.fillStyle = k > 0 && D.type_rr[k - 1] ? ROUGE : BLEU;
+      ctx.beginPath(); ctx.arc(X(p), Y(D.lisse[p]), 4, 0, 7); ctx.fill();
+      if (k < D.rr.length) {
+        const texte = D.rr[k].toFixed(2);
+        ctx.fillStyle = D.type_rr[k] ? ROUGE : GRIS;
+        ctx.fillText(texte, (X(p) + X(D.pics[k + 1])) / 2 - ctx.measureText(texte).width / 2, 14);
+      }
+    });
+  }
+}
+
+function barresRR() {
+  const cv = $("c5");
+  if (!cv.clientWidth || !D.rr.length) return;
+  const ctx = preparer(cv), W = cv.clientWidth, H = cv.clientHeight, m = D.rr.length;
+  const max = Math.max(...D.rr, 1.2 * D.rr_moyen) * 1.15, Y = v => 10 + (max - v) / max * (H - 30), l = (W - 10) / m;
+  ctx.fillStyle = "#f3f4f6";
+  ctx.fillRect(0, Y(1.2 * D.rr_moyen), W, Y(0.8 * D.rr_moyen) - Y(1.2 * D.rr_moyen));
+  D.rr.forEach((rr, k) => {
+    ctx.fillStyle = D.type_rr[k] ? ROUGE : BLEU;
+    ctx.fillRect(5 + k * l + 2, Y(rr), l - 4, Y(0) - Y(rr));
+    ctx.fillStyle = GRIS;
+    ctx.fillText(k + 1, 5 + k * l + l / 2 - 3, H - 6);
+  });
+  ctx.fillStyle = "#374151";
+  ctx.fillText("zone grise : RR moyen ± 20 %", 8, Y(1.2 * D.rr_moyen) - 4);
+}
+
+function nuage() {
+  const cv = $("c6");
+  if (!E || !cv || !cv.clientWidth) return;
+  const ctx = preparer(cv), W = cv.clientWidth, H = cv.clientHeight;
+  const X = v => 10 + v * (W - 20), Y = v => H - 10 - v * (H - 20);
+  ctx.strokeStyle = "#e5e7eb";
+  ctx.strokeRect(0, 0, W, H);
+  E.points.forEach(p => {
+    ctx.fillStyle = COULEURS_CLASSES[p[2]];
+    ctx.beginPath(); ctx.arc(X(p[0]), Y(p[1]), 2.5, 0, 7); ctx.fill();
+  });
+  if (D && D.rr.length) {
+    const z = j => Math.min(1.05, Math.max(-0.05, (D.caracteristiques[j] - E.min[j]) / (E.max[j] - E.min[j])));
+    const px = X(z(0)), py = Y(z(4));
+    ctx.fillStyle = "#111827";
+    ctx.beginPath(); ctx.moveTo(px, py - 8); ctx.lineTo(px + 8, py); ctx.lineTo(px, py + 8); ctx.lineTo(px - 8, py); ctx.fill();
+  }
+}
+
+function dessiner() {
+  if (!D) return;
+  if (page === 1) {
+    courbe("c1", [{ v: D.brut, couleur: "#374151" }]);
+    courbe("c2", [{ v: D.brut, couleur: "#d1d5db" }, { v: D.lisse, couleur: BLEU, epaisseur: 1.5 }], { marque: choisi });
+    courbe("c3", [{ v: D.lisse, couleur: BLEU }], { seuil: true });
+    calcul();
+  }
+  if (page === 2) {
+    courbe("c4", [{ v: D.lisse, couleur: GRIS }], { seuil: true, pics: true });
+    barresRR();
+  }
+  if (page === 3) nuage();
+}
+
+function calcul() {
+  const i = choisi, voisins = [];
+  for (let j = i - 2; j <= i + 2; j++) if (j >= 0 && j < D.brut.length) voisins.push(D.brut[j]);
+  const moyenne = voisins.reduce((a, b) => a + b, 0) / voisins.length;
+  $("calcul").innerHTML = `Mesure i = ${i} : <span class="formule">lisse[${i}] = (${voisins.map(v => v.toFixed(3)).join(" + ")}) / ${voisins.length} = ${moyenne.toFixed(3)}</span>`;
+}
+
+$("c2").onclick = e => {
+  const cv = $("c2"), x = e.clientX - cv.getBoundingClientRect().left, n = D.brut.length;
+  choisi = Math.max(0, Math.min(n - 1, Math.round((x - 40) / (cv.clientWidth - 48) * (n - 1))));
+  dessiner();
+};
+window.onresize = dessiner;
+
+(async () => {
+  afficherPage(0);
+  try { E = await api("/api/evaluation"); } catch (e) {}
+  try { nouvelleAnalyse(await api("/api/analyse")); } catch (e) {}
+})();
+</script>
+</body>
+</html>

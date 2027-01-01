@@ -1,0 +1,54 @@
+==================================================================
+ PROJET ECG : ce qu'il faut pour executer le projet
+==================================================================
+
+LOGICIELS NECESSAIRES
+---------------------
+1. Windows 10 ou 11
+2. Compilateur C : gcc (WinLibs / MinGW-w64)      -> teste avec gcc 16.2.0
+3. Un navigateur web recent (Edge, Chrome, Firefox) -> pour l'interface graphique
+
+(Aucune bibliotheque externe : bibliotheque C standard + Winsock (ws2_32),
+ fournie avec Windows, pour le petit serveur web de l'interface)
+
+
+METHODE AUTOMATIQUE (recommandee)
+---------------------------------
+Dans le dossier du projet, double-cliquer sur :
+
+    installer.bat
+
+Il installe gcc s'il manque, puis compile le projet (cree ecg.exe).
+
+
+METHODE MANUELLE (les commandes, une par une)
+---------------------------------------------
+Ouvrir un terminal (PowerShell) dans le dossier du projet, puis :
+
+  1) Installer gcc :
+       winget install --id BrechtSanders.WinLibs.POSIX.UCRT -e --accept-source-agreements --accept-package-agreements
+
+  2) Fermer puis rouvrir le terminal (ou VS Code), et verifier :
+       gcc --version
+
+  3) Compiler :
+       .\compiler.bat
+     ou directement :
+       gcc -Wall -Wextra -std=c99 -Iinclude src\*.c -o ecg.exe -lm -lws2_32
+
+  4) Lancer l'application :
+       .\ecg.exe
+     Le navigateur s'ouvre tout seul sur http://127.0.0.1:8765
+     (gardez la fenetre du terminal ouverte ; Ctrl+C pour arreter).
+
+
+SI WINGET N'EXISTE PAS SUR LE PC
+--------------------------------
+- Installer "App Installer" depuis le Microsoft Store (cela ajoute winget), puis relancer installer.bat
+- OU telecharger gcc a la main sur https://winlibs.com (version UCRT, x86_64),
+  decompresser par exemple dans C:\mingw64 et ajouter C:\mingw64\bin au PATH Windows.
+
+
+OPTIONNEL
+---------
+- VS Code + extension "C/C++" (Microsoft) pour la coloration et les erreurs en direct.
